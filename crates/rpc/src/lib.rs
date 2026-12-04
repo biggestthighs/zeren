@@ -31,7 +31,7 @@ pub use device_room::{
     CallerProof, CallerProofFn, DeviceFrameHeader, DeviceLink, HostRelay, HostRelayConfig,
     LinkCache, LinkCacheConfig, NudgeHandler, PeerLiveness, PeerLivenessProbe, StaticToken,
     TokenError, TokenSource, caller_proof_message, decode_device_frame, device_room_ws_url,
-    encode_device_frame, is_liveness_probe,
+    encode_device_frame, is_liveness_probe, serve_direct_client,
 };
 pub use server::{serve_connection, serve_ws_listener, serve_ws_listener_scoped};
 
@@ -192,6 +192,28 @@ pub mod methods {
     /// calls refresh; the refresh token never leaves the engine. Local IPC
     /// only ([`crate::local_only`]): the device-room relay refuses it.
     pub const ACCESS_TOKEN: &str = "AccessToken";
+    /// Phone link (Settings → Phone). All local IPC only: linking a phone
+    /// hands it this computer, so only this computer's own window may.
+    ///
+    /// `{}` → `PhoneLinkStatus` (`{enabled, online, pairing?, request?,
+    /// phones: [...]}`).
+    pub const PHONE_LINK_STATUS: &str = "PhoneLinkStatus";
+    /// `{}` → stream of `PhoneLinkStatus`, one per change.
+    pub const WATCH_PHONE_LINK: &str = "WatchPhoneLink";
+    /// `{}` → `PhoneLinkStatus` with a fresh `pairing` (QR text, expiry):
+    /// opens a five-minute pairing window (and turns phone access on).
+    pub const START_PHONE_PAIRING: &str = "StartPhonePairing";
+    /// `{}` → `PhoneLinkStatus`: closes the pairing window.
+    pub const CANCEL_PHONE_PAIRING: &str = "CancelPhonePairing";
+    /// `{requestId, allow}` → `PhoneLinkStatus`: answers the phone asking to
+    /// link right now.
+    pub const DECIDE_PHONE_PAIRING: &str = "DecidePhonePairing";
+    /// `{phoneId}` → `PhoneLinkStatus`: unlinks a phone and drops its
+    /// connections.
+    pub const REMOVE_PHONE: &str = "RemovePhone";
+    /// `{enabled}` → `PhoneLinkStatus`: off stops all phone networking
+    /// (linked phones stay linked, unable to connect until it's back on).
+    pub const SET_PHONE_LINK_ENABLED: &str = "SetPhoneLinkEnabled";
     /// `{}` → `{url}`: a fresh interactive sign-in (as `SignIn`) whose
     /// exchange leaves the engine a one-time step-up ticket, kept in memory
     /// and never handed out. Needed before `DeleteAccount`.
@@ -628,6 +650,14 @@ pub fn local_only(method: &str) -> bool {
         methods::ACCESS_TOKEN
             | methods::STEP_UP
             | methods::DELETE_ACCOUNT
+            // Phone link: only this computer's window may link a phone.
+            | methods::PHONE_LINK_STATUS
+            | methods::WATCH_PHONE_LINK
+            | methods::START_PHONE_PAIRING
+            | methods::CANCEL_PHONE_PAIRING
+            | methods::DECIDE_PHONE_PAIRING
+            | methods::REMOVE_PHONE
+            | methods::SET_PHONE_LINK_ENABLED
             | methods::REVIEW_PLUGIN
             | methods::REVIEW_TEMPLATE
             // Plugins: authoring, tools and the window's channel stay this

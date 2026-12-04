@@ -57,6 +57,14 @@ tempfile.workspace = true
 # `show_image` reads a shown image's size from its header (already in the
 # tree with these decoders via zeren-ui).
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# Phone link (phone_link/): the P2P transport, and the small HTTP/WebSocket
+# server a linked phone talks to over it (all already in the tree).
+zeren-link.workspace = true
+tokio-tungstenite.workspace = true
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
 
 [target.'cfg(windows)'.dependencies]
 dunce = "1"
@@ -75,3 +83,5 @@ tar = "0.4"
 flate2 = "1"
 # In-process registry server for the two-engine workspace integration tests.
 zeren-sync = { workspace = true, features = ["mock-server"] }
+# A phone's client linked to this engine (tests/phone_link.rs).
+zeren-client.workspace = true

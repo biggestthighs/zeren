@@ -35,6 +35,7 @@ mod demo;
 pub mod error;
 pub mod events;
 mod host_stream;
+pub mod link;
 mod live;
 pub mod provider_login;
 pub mod providers;
@@ -53,6 +54,7 @@ pub use config::{
 pub use connectivity::{Connectivity, ConnectivityState, SendState};
 pub use error::ClientError;
 pub use events::{ClientEvent, ClientListener};
+pub use link::{LinkCredentials, PhonePairing};
 pub use provider_login::{LoginProvider, ProviderLoginStart};
 pub use session::{
     AppendHint, BusyPolicy, ComposerState, Entry, HostCapabilities, HostInfo, InputRequest,
@@ -66,6 +68,7 @@ pub use workspace::{
     DeviceView, FrontPage, ProjectRef, ProjectView, PullRequestGroups, SearchField, SearchHit,
     SectionView, SessionRow, WorkspaceSnapshot, project_color_index, relative_time_label,
 };
+pub use zeren_link::TunnelState as LinkState;
 pub use zeren_term_link::remote::TerminalPath;
 
 /// Re-exported so consumers (the layout engine) name the exact doc types the

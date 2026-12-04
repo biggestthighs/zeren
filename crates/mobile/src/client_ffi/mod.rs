@@ -13,6 +13,8 @@
 
 mod cloud;
 pub(crate) mod companions;
+mod link;
+pub use link::*;
 mod providers;
 pub use providers::UsageWindowInfo;
 mod session;

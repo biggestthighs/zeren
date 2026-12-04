@@ -879,6 +879,8 @@ pub struct EngineRpc {
     viewport_focus: crate::desktop_notify::ViewportFocus,
     /// The plugins service (absent in bare test assemblies).
     plugins: Option<crate::plugins::Plugins>,
+    /// Settings → Phone (absent in bare test assemblies).
+    phone_link: Option<crate::phone_link::PhoneLink>,
     engine_info: EngineInfo,
 }
 
@@ -940,8 +942,15 @@ impl EngineRpc {
             credentials: None,
             viewport_focus: Default::default(),
             plugins: None,
+            phone_link: None,
             engine_info,
         }
+    }
+
+    /// Attach the phone link (the *Phone* methods, Settings → Phone).
+    pub fn with_phone_link(mut self, link: crate::phone_link::PhoneLink) -> Self {
+        self.phone_link = Some(link);
+        self
     }
 
     /// Attach the plugins service (the Plugin* methods).
@@ -2949,6 +2958,14 @@ impl RpcService for EngineRpc {
                 return Err(RpcError::Failed("Plugins aren't available here".into()));
             };
             return Box::pin(async move { plugins.dispatch(method, params).await }).await;
+        }
+        if crate::phone_link::handles(method) {
+            return Box::pin(crate::phone_link::dispatch(
+                self.phone_link.as_ref(),
+                method,
+                params,
+            ))
+            .await;
         }
         if crate::acp_registry::handles(method) {
             return Box::pin(crate::acp_registry::dispatch(

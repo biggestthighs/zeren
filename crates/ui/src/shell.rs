@@ -622,6 +622,9 @@ fn localize_binding(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SettingsSection {
     Devices,
+    /// Phone access: link a phone by QR code; it reaches this computer peer
+    /// to peer.
+    Phone,
     /// The user's Cloud device: lifecycle, its providers, GitHub.
     Cloud,
     /// Plan and credits for Cloud (Stripe).
@@ -647,7 +650,7 @@ pub enum SettingsSection {
 
 impl SettingsSection {
     /// Sections shown in Settings. `Agents` is a legacy Accounts route alias.
-    pub const ALL: [SettingsSection; 14] = [
+    pub const ALL: [SettingsSection; 15] = [
         SettingsSection::General,
         SettingsSection::Appearance,
         SettingsSection::Notifications,
@@ -657,6 +660,7 @@ impl SettingsSection {
         SettingsSection::Skills,
         SettingsSection::Usage,
         SettingsSection::Devices,
+        SettingsSection::Phone,
         SettingsSection::Cloud,
         SettingsSection::Billing,
         SettingsSection::Files,
@@ -705,6 +709,7 @@ impl SettingsSection {
     fn slug(self) -> &'static str {
         match self {
             SettingsSection::Devices => "devices",
+            SettingsSection::Phone => "phone",
             SettingsSection::Cloud => "cloud",
             SettingsSection::Billing => "billing",
             SettingsSection::Harnesses => "providers",
@@ -726,6 +731,7 @@ impl SettingsSection {
     fn from_slug(slug: &str) -> Option<Self> {
         Some(match slug {
             "devices" => SettingsSection::Devices,
+            "phone" | "phones" => SettingsSection::Phone,
             "cloud" => SettingsSection::Cloud,
             "billing" => SettingsSection::Billing,
             "providers" | "harnesses" => SettingsSection::Harnesses,
@@ -755,6 +761,7 @@ impl SettingsSection {
     pub fn label(self) -> &'static str {
         match self {
             SettingsSection::Devices => "Devices",
+            SettingsSection::Phone => "Phone",
             SettingsSection::Cloud => "Cloud",
             SettingsSection::Billing => "Billing",
             SettingsSection::Harnesses => "Providers",
@@ -776,6 +783,7 @@ impl SettingsSection {
     fn icon(self) -> &'static str {
         match self {
             SettingsSection::Devices => icons::MONITOR,
+            SettingsSection::Phone => icons::SMARTPHONE,
             SettingsSection::Cloud => icons::CLOUD,
             SettingsSection::Billing => icons::WALLET,
             SettingsSection::Harnesses => icons::WIDGET,
@@ -2234,6 +2242,8 @@ pub struct Shell {
     pull_request_cache:
         std::rc::Rc<std::cell::RefCell<crate::pull_request_detail::PullRequestCache>>,
     devices_page: Option<Entity<DevicesPage>>,
+    /// Settings → Phone (watches the engine's phone link while it lives).
+    phone_page: Option<Entity<crate::settings::phone::PhonePage>>,
     /// Rebuilt per visit and dropped on leaving, which stops its GitHub
     /// polling and status re-checks.
     cloud_page: Option<Entity<CloudPage>>,
@@ -2811,6 +2821,7 @@ impl Shell {
             pending_pull_request: None,
             pull_request_cache: Default::default(),
             devices_page: None,
+            phone_page: None,
             cloud_page: None,
             billing_page: None,
             archived_page: None,
@@ -5870,6 +5881,10 @@ impl Shell {
                 .devices_page
                 .as_ref()
                 .is_some_and(|page| page.read(cx).has_escape_surface()),
+            SettingsSection::Phone => self
+                .phone_page
+                .as_ref()
+                .is_some_and(|page| page.read(cx).has_escape_surface()),
             SettingsSection::Harnesses => self
                 .harnesses_page
                 .as_ref()
@@ -5908,6 +5923,10 @@ impl Shell {
         match section.canonical() {
             SettingsSection::Devices => self
                 .devices_page
+                .as_ref()
+                .is_some_and(|page| page.update(cx, |page, cx| page.dismiss_on_escape(cx))),
+            SettingsSection::Phone => self
+                .phone_page
                 .as_ref()
                 .is_some_and(|page| page.update(cx, |page, cx| page.dismiss_on_escape(cx))),
             SettingsSection::Harnesses => self
@@ -6064,6 +6083,17 @@ impl Shell {
                     self.devices_page = Some(cx.new(|cx| DevicesPage::new(state, cx)));
                 }
                 match &self.devices_page {
+                    Some(page) => page.clone().into_any_element(),
+                    None => Empty.into_any_element(),
+                }
+            }
+            SettingsSection::Phone => {
+                if self.phone_page.is_none() {
+                    let state = self.state.clone();
+                    self.phone_page =
+                        Some(cx.new(|cx| crate::settings::phone::PhonePage::new(state, cx)));
+                }
+                match &self.phone_page {
                     Some(page) => page.clone().into_any_element(),
                     None => Empty.into_any_element(),
                 }
@@ -19735,6 +19765,7 @@ mod settings_modal_regressions {
         );
         for (route, section) in [
             ("settings/devices", SettingsSection::Devices),
+            ("settings/phone", SettingsSection::Phone),
             ("settings/cloud", SettingsSection::Cloud),
             ("settings/billing", SettingsSection::Billing),
             ("settings/providers", SettingsSection::Harnesses),

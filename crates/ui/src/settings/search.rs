@@ -159,6 +159,10 @@ settings_index! {
         "subagent delegate side chats tasks spawn"),
     (UpdatePolicy, Harnesses, Some("Updates"), "Update policy",
         "automatic upgrade version cli"),
+    (PhoneAccess, Phone, None, "Phone access",
+        "mobile android iphone remote away anywhere p2p peer reach"),
+    (LinkPhone, Phone, None, "Link a phone",
+        "pair qr code scan connect mobile android iphone"),
     (CloudUsage, Cloud, None, "Usage",
         "hours consumption range"),
     (CloudGitHub, Cloud, None, "GitHub",
@@ -381,6 +385,7 @@ fn page_terms(section: SettingsSection) -> &'static str {
              antigravity muse install enable disable update policy accounts sign in login"
         }
         SettingsSection::Devices => "machines computers remote this device other devices rename",
+        SettingsSection::Phone => "mobile android iphone remote link pair qr linked phones",
         SettingsSection::Cloud => "machine remote github repositories usage",
         SettingsSection::Billing => "plan credits subscription payment stripe",
         SettingsSection::Files => "editor autosave wrap hidden",

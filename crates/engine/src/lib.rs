@@ -58,6 +58,7 @@ pub mod instance_lock;
 pub mod local_import;
 pub mod managed;
 mod model_catalogs;
+pub mod phone_link;
 pub mod plugins;
 pub mod profile;
 pub mod project_actions;
@@ -206,6 +207,9 @@ pub struct EngineCore {
     updater_wake: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Cloud runner only: credential broker + heartbeat (dropped on shutdown).
     cloud: std::sync::Mutex<Option<runner::CloudRunner>>,
+    /// Settings → Phone: linked phones reach this engine peer to peer
+    /// (attached by [`Engine::assemble_runtime`]; never on a Cloud device).
+    phone_link: std::sync::Mutex<Option<phone_link::PhoneLink>>,
     /// Exclusive data-dir lock — held for the engine's lifetime (single-instance).
     _instance_lock: InstanceLock,
 }
@@ -482,6 +486,7 @@ impl EngineCore {
             updater: std::sync::Mutex::new(None),
             updater_wake: std::sync::Mutex::new(None),
             cloud: std::sync::Mutex::new(None),
+            phone_link: std::sync::Mutex::new(None),
             viewport_focus,
             _instance_lock: lock,
         })
@@ -532,6 +537,22 @@ impl EngineCore {
 
     pub fn links(&self) -> Option<Arc<zeren_rpc::LinkCache>> {
         self.links
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Attach the phone link (after building the service it serves phones
+    /// with, so that service doesn't hold the link that holds it).
+    pub fn set_phone_link(&self, link: phone_link::PhoneLink) {
+        *self
+            .phone_link
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(link);
+    }
+
+    pub fn phone_link(&self) -> Option<phone_link::PhoneLink> {
+        self.phone_link
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
@@ -625,6 +646,9 @@ impl EngineCore {
         if let Some(links) = self.links() {
             rpc = rpc.with_links(links);
         }
+        if let Some(link) = self.phone_link() {
+            rpc = rpc.with_phone_link(link);
+        }
         if let Some(updater) = self.updater() {
             rpc = rpc.with_updater(updater);
         }
@@ -685,6 +709,16 @@ impl EngineCore {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take();
+        // Linked phones lose this engine before its runs settle, like the
+        // edge does ([`Self::disconnect_edge`]).
+        let phone_link = self
+            .phone_link
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(link) = phone_link {
+            link.shutdown().await;
+        }
         self.plugins.shutdown();
         self.previews.shutdown().await;
         self.harness_updates.shutdown().await;
@@ -1023,6 +1057,7 @@ impl Engine {
         });
 
         let preview_org = profile.org_id().to_string();
+        let phone_user_id = profile.user_id().to_string();
         let device_root = profile.device_root().to_path_buf();
         let core = match lock {
             Some(lock) => EngineCore::assemble_with_profile_locked(
@@ -1187,6 +1222,32 @@ impl Engine {
             core.set_links(links);
             core.start_host_relay(&edge.url)
         });
+
+        // Settings → Phone. Not on a Cloud device: phones reach those
+        // through the account. Nothing listens until a phone is linked.
+        if !runner::is_cloud_platform() {
+            let computer_name = core
+                .workspace
+                .read_devices()
+                .ok()
+                .and_then(|devices| devices.into_iter().find(|d| d.id == core.device_id))
+                .map(|device| device.name)
+                .unwrap_or_else(|| local_device_name(&core.device_id));
+            let link = phone_link::PhoneLink::open(
+                &device_root,
+                zeren_link::ComputerInfo {
+                    device_id: core.device_id.clone(),
+                    name: computer_name,
+                    org_id: core.workspace.org_id().to_string(),
+                    user_id: phone_user_id.clone(),
+                },
+            );
+            // Built before the slot is set: the phones' service must not
+            // hold the link (which holds it).
+            let service: Arc<dyn RpcService> = core.rpc_service();
+            link.start(service, core.doc_host.clone(), core.workspace.clone());
+            core.set_phone_link(link);
+        }
 
         let notifier = desktop_notify::enabled()
             .then(|| desktop_notify::spawn(&core, config.data_dir.clone()));
