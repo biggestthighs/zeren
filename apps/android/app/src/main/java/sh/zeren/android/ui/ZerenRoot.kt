@@ -116,6 +116,7 @@ object Routes {
     const val PROVIDERS = "providers?target={target}"
     const val CLOUD = "cloud"
     const val BILLING = "billing"
+    const val USAGE = "usage"
     const val CLOUD_REPOS = "cloud-repos"
     const val ACCOUNTS = "accounts/{target}?signin={signin}"
     const val WELCOME = "welcome?step={step}"
@@ -288,6 +289,7 @@ private fun MainNav(model: AppModel) {
                             onClose = null,
                             onCreated = { id -> shell.select(id) },
                             onOpenBilling = { shell.settings = Routes.BILLING },
+                            onOpenUsage = { shell.settings = Routes.USAGE },
                             focusOnAppear = shell.draftToken > 0,
                         )
                     },
@@ -356,6 +358,7 @@ private fun MainNav(model: AppModel) {
                     open(id)
                 },
                 onOpenBilling = { nav.navigate(Routes.BILLING) },
+                onOpenUsage = { nav.navigate(Routes.USAGE) },
             )
         }
         composable(Routes.SEARCH) {
@@ -411,8 +414,16 @@ private fun androidx.navigation.NavGraphBuilder.settingsGraph(
                 onOpenProviders = { nav.navigate(Routes.providers(null)) },
                 onOpenCloud = { nav.navigate(Routes.CLOUD) },
                 onOpenBilling = { nav.navigate(Routes.BILLING) },
+                onOpenUsage = { nav.navigate(Routes.USAGE) },
             )
         }
+    }
+    composable(Routes.USAGE) {
+        UsageScreen(
+            model,
+            onBack = ::back,
+            onOpenAccounts = { target -> nav.navigate(Routes.accounts(target.encode(), signIn = false)) },
+        )
     }
     composable(Routes.ARCHIVED) {
         ArchivedScreen(model, onBack = ::back, onOpen = openChat)

@@ -92,7 +92,8 @@ fun Transcript(state: TranscriptState, actions: TranscriptActions, modifier: Mod
     val d = density.density
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
-    val palette = remember(scheme, dark) { TranscriptPalette(dark, scheme) }
+    val theme = sh.zeron.android.design.LocalThemeColors.current
+    val palette = remember(scheme, dark, theme) { TranscriptPalette(dark, scheme, theme) }
     val interactions = remember { MutableInteractionSource() }
     val scrollable = rememberScrollableState { px -> -state.scrollBy(-px / d) * d }
     val overscroll = rememberOverscrollEffect()

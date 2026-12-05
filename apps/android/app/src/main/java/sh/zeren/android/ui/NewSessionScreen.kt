@@ -76,6 +76,7 @@ fun NewSessionScreen(
     onClose: (() -> Unit)?,
     onCreated: (String) -> Unit,
     onOpenBilling: () -> Unit = {},
+    onOpenUsage: () -> Unit = {},
     /** Focus the prompt at once (a large screen's page at launch waits: the keyboard would cover the column). */
     focusOnAppear: Boolean = true,
 ) {
@@ -245,6 +246,11 @@ fun NewSessionScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 32.dp),
                     )
+                    // How much of the picked agent's plan is left, before starting.
+                    if (!runsOnCloud && deviceId.isNotEmpty()) {
+                        LaunchedEffect(deviceId) { model.usage.refresh(listOf(deviceId)) }
+                        model.usage.tightest(deviceId, draft.harness)?.let { LimitPill(it.window, onOpenUsage) }
+                    }
                 }
             }
             // "Starting on Cloud…" above the composer while the machine is minted.
@@ -653,5 +659,33 @@ private fun EffortChip(effort: String, efforts: List<String>, onPick: (String) -
         ChoiceMenu(open, { open = false }, listOf(MenuSection("Reasoning effort", efforts.map { e ->
             MenuChoice(reasoningLabel(e), e == effort) { onPick(e) }
         })))
+    }
+}
+
+/** The picked agent's nearest limit ("Session 42% · resets 4:10 PM"); opens Usage & limits. */
+@Composable
+private fun LimitPill(window: uniffi.zeren_core.UsageWindowInfo, onClick: () -> Unit) {
+    val used = window.usedFraction.coerceIn(0f, 1f)
+    val tone = limitTone(used)
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+        color = tone.copy(alpha = 0.12f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            androidx.compose.material3.CircularProgressIndicator(
+                progress = { used },
+                color = tone,
+                trackColor = tone.copy(alpha = 0.25f),
+                strokeWidth = 2.5.dp,
+                modifier = Modifier.size(16.dp),
+            )
+            androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+            Text(limitLine(window), style = MaterialTheme.typography.labelLarge)
+        }
     }
 }

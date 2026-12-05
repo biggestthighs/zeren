@@ -117,7 +117,8 @@ fun ProjectTile(name: String?, colorIndex: Int, size: Dp = 40.dp, modifier: Modi
 fun SessionRow.colorIndex(): Int = (project?.colorIndex ?: projectColorIndex("home")).toInt()
 
 @Composable
-fun successColor(): Color = if (LocalDarkTheme.current) Color(0xFF34D399) else Color(0xFF15803D)
+fun successColor(): Color = sh.zeron.android.design.LocalThemeColors.current?.let { Color(it.success) }
+    ?: if (LocalDarkTheme.current) Color(0xFF34D399) else Color(0xFF15803D)
 
 /** Live status at the trailing edge of a session row (desktop wording). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

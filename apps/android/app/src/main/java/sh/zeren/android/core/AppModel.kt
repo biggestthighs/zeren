@@ -133,13 +133,21 @@ class AppModel(private val app: Application) {
         Appearance(
             runCatching { ThemeMode.valueOf(settings.getString("theme", "System")!!) }.getOrDefault(ThemeMode.System),
             settings.getBoolean("dynamicColor", false),
+            // ("theme" has always held the light/dark mode.)
+            settings.getString("themeFamily", null) ?: sh.zeron.android.design.Themes.DEFAULT,
+            settings.getString("accent", null),
         ),
     )
     val appearance: StateFlow<Appearance> = _appearance.asStateFlow()
 
     fun setAppearance(value: Appearance) {
         _appearance.value = value
-        settings.edit().putString("theme", value.mode.name).putBoolean("dynamicColor", value.dynamicColor).apply()
+        settings.edit()
+            .putString("theme", value.mode.name)
+            .putBoolean("dynamicColor", value.dynamicColor)
+            .putString("themeFamily", value.theme)
+            .putString("accent", value.accent)
+            .apply()
     }
 
     /** Sessions grouped by project in place of the flat Recent list. */
@@ -495,6 +503,7 @@ class AppModel(private val app: Application) {
         lastDeliveryActivity = 0L
         terminals.signOut()
         cloud.reset()
+        usage.reset()
         _client.value?.shutdown()
         _client.value = null
         _workspace.value = null
@@ -676,6 +685,9 @@ class AppModel(private val app: Application) {
 
     /** Cloud for this account (status, GitHub, agent logins, billing). A linked computer has none. */
     val cloud = CloudStore(scope, { _client.value?.takeUnless { it.isLinked() } }, { refreshWorkspace() })
+
+    /** Each computer's agent logins and their plan limits (Usage & limits). */
+    val usage = UsageStore(scope) { _client.value }
 
     /** Pages opened in the browser that hand back through a `zeren://` link. */
     val browser = BrowserReturns()

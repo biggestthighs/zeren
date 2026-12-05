@@ -35,6 +35,8 @@ zeren-visual-gpu.workspace = true
 zeren-doc.workspace = true
 zeren-proto.workspace = true
 zeren-client.workspace = true
+# The desktop's built-in themes and accents (Settings → Appearance).
+zeren-theme.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 similar.workspace = true

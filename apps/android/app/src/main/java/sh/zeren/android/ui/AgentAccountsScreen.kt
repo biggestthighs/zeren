@@ -465,7 +465,7 @@ private fun AccountRow(a: Account, harness: String, index: Int, count: Int, busy
 }
 
 @Composable
-private fun InUseBadge() {
+fun InUseBadge() {
     val tone = successColor()
     Surface(shape = RoundedCornerShape(8.dp), color = tone.copy(alpha = 0.12f), contentColor = tone) {
         Text("In use", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))

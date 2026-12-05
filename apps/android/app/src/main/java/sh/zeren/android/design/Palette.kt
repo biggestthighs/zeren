@@ -4,13 +4,15 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import uniffi.zeren_core.ColorRole
+import uniffi.zeren_core.ThemeColorsInfo
 
 /**
  * Transcript paint roles → ARGB for one appearance. Paint-only: nothing here
  * affects layout. Neutrals are Zeren's (the iOS palette); accent roles follow
- * the Material scheme so wallpaper colors flow into links and quotes.
+ * the Material scheme so wallpaper colors flow into links and quotes. Another
+ * desktop theme ([theme]) supplies its own neutrals, code and syntax colors.
  */
-class TranscriptPalette(dark: Boolean, scheme: ColorScheme) {
+class TranscriptPalette(dark: Boolean, scheme: ColorScheme, theme: ThemeColorsInfo? = null) {
     private val colors = IntArray(ColorRole.entries.size)
 
     val background: Int = scheme.background.toArgb()
@@ -74,6 +76,50 @@ class TranscriptPalette(dark: Boolean, scheme: ColorScheme) {
                 ColorRole.DIFF_HUNK -> accent.copy(alpha = if (dark) 0.08f else 0.07f).toArgb()
             }
         }
+        if (theme != null) themed(theme)
+    }
+
+    private fun themed(t: ThemeColorsInfo) {
+        fun a(argb: Int, alpha: Float) = Color(argb).copy(alpha = alpha).toArgb()
+        val roles = mapOf(
+            ColorRole.TEXT_SECONDARY to t.textMuted,
+            ColorRole.TEXT_TERTIARY to t.textFaint,
+            ColorRole.TEXT_FAINT to t.textFaint,
+            ColorRole.DANGER to t.danger,
+            ColorRole.DANGER_SOFT to t.danger,
+            ColorRole.SUCCESS to t.success,
+            ColorRole.WARNING to t.warning,
+            ColorRole.INLINE_CODE_TEXT to t.text,
+            ColorRole.INLINE_CODE_BACKGROUND to t.raised,
+            ColorRole.CODE_TEXT to t.text,
+            ColorRole.CODE_BACKGROUND to t.shell,
+            ColorRole.CODE_BORDER to t.border,
+            ColorRole.RULE to t.border,
+            ColorRole.TABLE_BORDER to t.border,
+            ColorRole.TABLE_HEADER_BACKGROUND to t.card,
+            ColorRole.CHIP_BACKGROUND to t.raised,
+            ColorRole.SYNTAX_COMMENT to t.syntaxComment,
+            ColorRole.SYNTAX_KEYWORD to t.syntaxKeyword,
+            ColorRole.SYNTAX_STRING to t.syntaxString,
+            ColorRole.SYNTAX_NUMBER to t.syntaxNumber,
+            ColorRole.SYNTAX_CONSTANT to t.syntaxNumber,
+            ColorRole.SYNTAX_FUNCTION to t.syntaxFunction,
+            ColorRole.SYNTAX_TYPE to t.syntaxType,
+            ColorRole.SYNTAX_VARIABLE to t.syntaxVariable,
+            ColorRole.SYNTAX_PROPERTY to t.syntaxProperty,
+            ColorRole.SYNTAX_OPERATOR to t.syntaxPunctuation,
+            ColorRole.SYNTAX_PUNCTUATION to t.syntaxPunctuation,
+            ColorRole.SYNTAX_TAG to t.syntaxTag,
+            ColorRole.SYNTAX_ATTRIBUTE to t.syntaxAttribute,
+            ColorRole.SYNTAX_ESCAPE to t.syntaxProperty,
+        )
+        for ((role, argb) in roles) colors[role.ordinal] = argb
+        colors[ColorRole.TEXT_SOFT.ordinal] = a(t.text, 0.85f)
+        colors[ColorRole.DANGER_WASH.ordinal] = a(t.danger, 0.12f)
+        colors[ColorRole.DIFF_ADD_WASH.ordinal] = a(t.success, 0.07f)
+        colors[ColorRole.DIFF_DEL_WASH.ordinal] = a(t.danger, 0.07f)
+        colors[ColorRole.DIFF_ADD_BAR.ordinal] = a(t.success, 0.55f)
+        colors[ColorRole.DIFF_DEL_BAR.ordinal] = a(t.danger, 0.55f)
     }
 }
 

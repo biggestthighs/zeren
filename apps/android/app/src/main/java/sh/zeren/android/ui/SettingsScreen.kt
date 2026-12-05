@@ -1,6 +1,9 @@
 package sh.zeron.android.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,8 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import sh.zeron.android.core.AppModel
@@ -62,12 +67,15 @@ fun SettingsScreen(
     onOpenProviders: () -> Unit = {},
     onOpenCloud: () -> Unit = {},
     onOpenBilling: () -> Unit = {},
+    onOpenUsage: () -> Unit = {},
 ) {
     val appearance by model.appearance.collectAsState()
     val groupByProject by model.groupByProject.collectAsState()
     var confirmSignOut by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val workspace by model.workspace.collectAsState()
     val devices = workspace?.devices.orEmpty()
+    val onlineHosts = devices.filter { it.isExecutionHost && it.online }.map { it.id }
+    LaunchedEffect(onlineHosts) { model.usage.refresh(onlineHosts) }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
     LazyColumn(
@@ -112,23 +120,31 @@ fun SettingsScreen(
             val cloud = model.cloud
             LaunchedEffect(Unit) { cloud.refresh() }
             val offered = model.cloudOffered
-            val count = if (offered) 3 else 1
+            val count = if (offered) 4 else 2
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                CloudRow(0, count, "Providers", "Agents and their accounts on each device", leading = { IconTile(ZIcons.Bot) }, onClick = onOpenProviders)
+                // Limits first: the thing to check before starting work.
+                val nearest = model.usage.tightest()
+                CloudRow(
+                    0, count, "Usage & limits",
+                    nearest?.let { "${agentName(it.harness)} · ${limitLine(it.window)}" } ?: "Every agent's plan limits at a glance",
+                    leading = { LimitTile(nearest?.window?.usedFraction) },
+                    onClick = onOpenUsage,
+                )
+                CloudRow(1, count, "Providers", "Agents and their accounts on each device", leading = { IconTile(ZIcons.Bot) }, onClick = onOpenProviders)
                 if (offered) {
-                    CloudRow(1, count, "Cloud", cloud.problem?.title ?: cloud.githubAccount?.let { "GitHub @$it" } ?: "Connect GitHub", leading = { IconTile(ZIcons.Cloud) }, onClick = onOpenCloud)
+                    CloudRow(2, count, "Cloud", cloud.problem?.title ?: cloud.githubAccount?.let { "GitHub @$it" } ?: "Connect GitHub", leading = { IconTile(ZIcons.Cloud) }, onClick = onOpenCloud)
                     val credits = cloud.credits?.let { "${sh.zeron.android.core.CloudStore.credits(it)} credits" }
                     val plan = cloud.billing?.plan?.let { "${it.name} plan" }
-                    CloudRow(2, count, "Billing", listOfNotNull(plan, credits).joinToString(" · ").ifEmpty { "Plans and credits" }, leading = { IconTile(ZIcons.Wallet) }, onClick = onOpenBilling)
+                    CloudRow(3, count, "Billing", listOfNotNull(plan, credits).joinToString(" · ").ifEmpty { "Plans and credits" }, leading = { IconTile(ZIcons.Wallet) }, onClick = onOpenBilling)
                 }
             }
         }
         section("Appearance")
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                Surface(shape = segmentedShapes(0, 2).shape, color = cardColor()) {
+                Surface(shape = segmentedShapes(0, 4).shape, color = cardColor()) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("Theme", style = MaterialTheme.typography.titleMedium)
+                        Text("Mode", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
                             val modes = listOf(
@@ -155,12 +171,19 @@ fun SettingsScreen(
                         }
                     }
                 }
+                ThemePicker(appearance, onPick = { family ->
+                    // Picking a theme shows it: wallpaper colors would cover it.
+                    model.setAppearance(appearance.copy(theme = family, dynamicColor = false))
+                })
+                AccentPicker(appearance, onPick = { accent ->
+                    model.setAppearance(appearance.copy(accent = accent, dynamicColor = false))
+                })
                 SegmentedListItem(
                     onClick = { model.setAppearance(appearance.copy(dynamicColor = !appearance.dynamicColor)) },
-                    shapes = segmentedShapes(1, 2),
+                    shapes = segmentedShapes(3, 4),
                     colors = ListItemDefaults.segmentedColors(containerColor = cardColor()),
                     leadingContent = { IconTile(ZIcons.Magic) },
-                    supportingContent = { Text("Tint Zeren with your wallpaper's palette") },
+                    supportingContent = { Text("Use your wallpaper's palette in place of the theme") },
                     trailingContent = { Switch(appearance.dynamicColor, { model.setAppearance(appearance.copy(dynamicColor = it)) }) },
                 ) { Text("Wallpaper colors") }
             }
@@ -188,6 +211,8 @@ fun SettingsScreen(
                 ) { Text("Archived sessions") }
             }
         }
+        section("Notifications")
+        item { NotificationsRow() }
         item {
             // Voice: once any registered host can run it (iOS More → Voice).
             if (sh.zeron.android.voice.rememberVoiceVisible(model.voice)) {
@@ -328,6 +353,193 @@ fun IconTile(
     Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(container), contentAlignment = Alignment.Center) {
         ZIcon(icon, null, Modifier.size(22.dp), tint = content)
     }
+}
+
+/** The nearest limit as a small ring on a tile (the Usage & limits row). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LimitTile(used: Float?) {
+    Box(
+        Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (used == null) {
+            ZIcon(ZIcons.Context, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+        } else {
+            val tone = limitTone(used)
+            androidx.compose.material3.CircularProgressIndicator(
+                progress = { used.coerceIn(0f, 1f) },
+                color = tone,
+                trackColor = tone.copy(alpha = 0.22f),
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The desktop's built-in themes as cards, each drawn in its own colors (the
+ * variant for the current mode): a page, a card, two lines of text and the
+ * accent.
+ */
+@Composable
+private fun ThemePicker(appearance: sh.zeron.android.design.Appearance, onPick: (String) -> Unit) {
+    val dark = sh.zeron.android.design.LocalDarkTheme.current
+    val families = sh.zeron.android.design.Themes.families
+    val selected = if (appearance.dynamicColor) null else appearance.theme
+    Surface(shape = segmentedShapes(1, 4).shape, color = cardColor()) {
+        Column(Modifier.padding(vertical = 16.dp)) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Theme", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(
+                    if (appearance.dynamicColor) "Wallpaper colors" else sh.zeron.android.design.Themes.family(appearance.theme)?.name ?: "Zeren",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            androidx.compose.foundation.lazy.LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(families.size, key = { families[it].id }) { i ->
+                    val family = families[i]
+                    val variant = family.variants.firstOrNull { it.dark == dark } ?: family.variants.first()
+                    ThemeSwatch(
+                        name = family.name,
+                        note = sh.zeron.android.design.Themes.appearances(family),
+                        colors = variant.colors,
+                        selected = family.id == selected,
+                        onClick = { onPick(family.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeSwatch(name: String, note: String?, colors: uniffi.zeren_core.ThemeColorsInfo, selected: Boolean, onClick: () -> Unit) {
+    val ring = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    Column(
+        Modifier
+            .width(104.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClickLabel = "Use $name", role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(72.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .border(if (selected) 2.5.dp else 1.dp, ring, RoundedCornerShape(18.dp))
+                .background(Color(colors.shell))
+                .padding(9.dp),
+        ) {
+            // A card on the page: two lines of text and the accent.
+            Column(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(Color(colors.card)).padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(Modifier.fillMaxWidth(0.8f).height(6.dp).clip(CircleShape).background(Color(colors.text)))
+                Box(Modifier.fillMaxWidth(0.55f).height(6.dp).clip(CircleShape).background(Color(colors.textMuted)))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(Color(colors.accent)))
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(Color(colors.syntaxString)))
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(Color(colors.syntaxKeyword)))
+                }
+            }
+            if (selected) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) { ZIcon(ZIcons.Check, null, Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+/** The theme's own accent, then the desktop's presets. */
+@Composable
+private fun AccentPicker(appearance: sh.zeron.android.design.Appearance, onPick: (String?) -> Unit) {
+    val dark = sh.zeron.android.design.LocalDarkTheme.current
+    val own = sh.zeron.android.design.Themes.variant(appearance.theme, dark)?.colors?.accent
+    val presets = sh.zeron.android.design.Themes.accents
+    Surface(shape = segmentedShapes(2, 4).shape, color = cardColor()) {
+        Column(Modifier.padding(vertical = 16.dp)) {
+            Text("Accent", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                AccentDot("Theme", own?.let { Color(it) } ?: MaterialTheme.colorScheme.primary, appearance.accent == null && !appearance.dynamicColor) { onPick(null) }
+                for (preset in presets) {
+                    AccentDot(preset.label, Color(if (dark) preset.dark else preset.light), appearance.accent == preset.id && !appearance.dynamicColor) { onPick(preset.id) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccentDot(label: String, color: Color, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = "Accent $label", role = Role.RadioButton, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .border(if (selected) 2.5.dp else 0.dp, if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent, CircleShape)
+                .padding(if (selected) 5.dp else 0.dp)
+                .clip(CircleShape)
+                .background(color),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) ZIcon(ZIcons.Check, null, Modifier.size(16.dp), tint = if (color.luminance() > 0.5f) Color.Black else Color.White)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Whether Zeren may notify (an agent finishing, asking, failing); tapping opens the system's page for it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun NotificationsRow() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    fun allowed() = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+    var on by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(allowed()) }
+    // Back from the system page: show what was chosen there.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        on = allowed()
+        onPauseOrDispose { }
+    }
+    SegmentedListItem(
+        onClick = {
+            val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+        },
+        shapes = segmentedShapes(0, 1),
+        colors = ListItemDefaults.segmentedColors(containerColor = cardColor()),
+        leadingContent = { IconTile(ZIcons.Bell) },
+        supportingContent = { Text(if (on) "On · when an agent finishes, needs an answer, or runs into trouble" else "Off · tap to turn them on") },
+        trailingContent = { Chevron() },
+        modifier = Modifier.padding(horizontal = 16.dp),
+    ) { Text("Notifications") }
 }
 
 /** Wallpaper: shown behind new sessions and the sessions list (iOS parity). */

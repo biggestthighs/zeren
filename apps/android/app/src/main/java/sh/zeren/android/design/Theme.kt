@@ -169,7 +169,16 @@ private fun zerenTypography(): Typography {
 
 enum class ThemeMode { System, Light, Dark }
 
-data class Appearance(val mode: ThemeMode = ThemeMode.System, val dynamicColor: Boolean = false)
+/**
+ * Light/dark, the theme family (the desktop's built-ins, [Themes]) and an
+ * accent preset (`null`: the theme's own). Wallpaper colors replace both.
+ */
+data class Appearance(
+    val mode: ThemeMode = ThemeMode.System,
+    val dynamicColor: Boolean = false,
+    val theme: String = Themes.DEFAULT,
+    val accent: String? = null,
+)
 
 /** Whether the resolved theme is dark (the transcript palette follows it). */
 val LocalDarkTheme = staticCompositionLocalOf { false }
@@ -177,20 +186,27 @@ val LocalDarkTheme = staticCompositionLocalOf { false }
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ZerenTheme(appearance: Appearance = Appearance(), content: @Composable () -> Unit) {
-    val dark = when (appearance.mode) {
+    val wanted = when (appearance.mode) {
         ThemeMode.System -> isSystemInDarkTheme()
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
     val context = LocalContext.current
+    val dynamic = appearance.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val custom = !dynamic && appearance.theme != Themes.DEFAULT
+    // A theme with one appearance (Dracula) wears it whatever the mode.
+    val dark = if (custom) Themes.variant(appearance.theme, wanted)?.dark ?: wanted else wanted
+    val themed = remember(appearance.theme, appearance.accent, dark, dynamic) {
+        if (dynamic || appearance.theme == Themes.DEFAULT && appearance.accent == null) null
+        else Themes.colors(appearance.theme, dark, appearance.accent)
+    }
     val scheme: ColorScheme = when {
-        appearance.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> ZerenDark
-        else -> ZerenLight
+        dynamic -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        custom && themed != null -> schemeFrom(themed, dark)
+        else -> (if (dark) ZerenDark else ZerenLight).let { base -> themed?.let(base::withAccent) ?: base }
     }
     val typography = remember { zerenTypography() }
-    CompositionLocalProvider(LocalDarkTheme provides dark) {
+    CompositionLocalProvider(LocalDarkTheme provides dark, LocalThemeColors provides themed.takeIf { custom }) {
         MaterialExpressiveTheme(
             colorScheme = scheme,
             motionScheme = MotionScheme.expressive(),
