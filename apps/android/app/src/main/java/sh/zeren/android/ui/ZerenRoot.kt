@@ -249,6 +249,7 @@ private fun MainNav(model: AppModel) {
                     model,
                     open,
                     onSettings = { nav.navigate(Routes.SETTINGS) },
+                    onUsage = { nav.navigate(Routes.USAGE) },
                     onSearch = { nav.navigate(Routes.SEARCH) },
                     onNew = { nav.navigate(Routes.NEW) },
                     onArchived = { nav.navigate(Routes.ARCHIVED) },
@@ -274,6 +275,7 @@ private fun MainNav(model: AppModel) {
                                 open,
                                 selected = shell.selected,
                                 onSettings = { shell.settings = Routes.SETTINGS },
+                                onUsage = { shell.settings = Routes.USAGE },
                                 onSearch = { shell.searching = true },
                                 onNew = { shell.newSession() },
                                 onArchived = { shell.settings = Routes.ARCHIVED },
@@ -522,6 +524,7 @@ private fun Home(
     open: (String) -> Unit,
     selected: String? = null,
     onSettings: () -> Unit,
+    onUsage: () -> Unit = {},
     onSearch: () -> Unit,
     onNew: () -> Unit,
     onArchived: () -> Unit,
@@ -547,6 +550,7 @@ private fun Home(
                 selected = selected,
                 onSearch = onSearch,
                 onSettings = onSettings,
+                onUsage = onUsage,
                 searchActions = {
                     // Tap calls (or opens the live call); hold picks the host and style.
                     if (sh.zeron.android.voice.rememberVoiceVisible(model.voice)) {

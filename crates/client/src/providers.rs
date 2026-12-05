@@ -293,6 +293,19 @@ impl Client {
         .await
     }
 
+    /// [`Self::device_agent_accounts`], asking the device to read each plan's
+    /// limits now rather than serve what it last cached (which is nothing
+    /// until something asks). The device paces its own probes, so asking
+    /// often costs nothing.
+    pub async fn device_agent_usage(&self, device_id: &str) -> Result<AgentAccountsSnapshot> {
+        self.accounts_call(
+            device_id,
+            zeren_rpc::methods::LIST_AGENT_ACCOUNTS,
+            serde_json::json!({ "forceUsage": true }),
+        )
+        .await
+    }
+
     /// `ActivateAgentAccount`: the login `harness` runs on from now on.
     pub async fn device_activate_account(
         &self,

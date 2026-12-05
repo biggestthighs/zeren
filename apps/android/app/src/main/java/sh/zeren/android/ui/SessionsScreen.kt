@@ -127,22 +127,18 @@ private fun SessionsSearchBar(
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
             actions()
-            // The account, Settings behind it (Google apps' avatar).
+            // Settings, as a gear: an account's initial didn't say where it led.
             Box(
                 Modifier
-                    .padding(start = 4.dp, end = 8.dp)
-                    .size(32.dp)
+                    .padding(start = 4.dp, end = 6.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
                     .clickable(onClickLabel = "Settings", onClick = onSettings)
                     .semantics { contentDescription = "Settings, $account" },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    account.trim().take(1).uppercase().ifEmpty { "Z" },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
+                ZIcon(ZIcons.Settings, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onPrimary)
             }
         }
     }
@@ -179,6 +175,7 @@ fun SessionsScreen(
     selected: String? = null,
     onSearch: () -> Unit = {},
     onSettings: () -> Unit = {},
+    onUsage: () -> Unit = {},
     /** Inside the search bar, before the avatar (voice, when a host can take a call). */
     searchActions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -307,6 +304,8 @@ fun SessionsScreen(
                         }
                     }
                 }
+                // Each agent's plan limit, without opening anything.
+                item("limits") { LimitsStrip(model, onUsage) }
                 if (ws == null) return@LazyColumn
                 val front = ws.front
                 when (filter) {
@@ -371,6 +370,8 @@ fun SessionsScreen(
                     open,
                     dismiss,
                     listOf(
+                        MenuAction("Settings", ZIcons.Settings, onClick = onSettings),
+                        MenuAction("Usage & limits", ZIcons.Context, onClick = onUsage),
                         MenuAction("New section…", ZIcons.Folder) { newSection = "" },
                         MenuAction("Collapse all", ZIcons.Collapse) {
                             val front = ws?.front ?: return@MenuAction
@@ -402,6 +403,78 @@ fun SessionsScreen(
         }
     }
     if (reorder && ws != null) ReorderPinsSheet(model, ws.front.pinned) { reorder = false }
+}
+
+/**
+ * Under the filters: each agent's in-use plan limit as a chip (its mark, how
+ * full the fullest window is, and when that resets). Tapping opens Usage &
+ * limits. Read when the page shows and every two minutes after.
+ */
+@Composable
+private fun LimitsStrip(model: AppModel, onUsage: () -> Unit) {
+    val workspace by model.workspace.collectAsState()
+    val hosts = workspace?.devices.orEmpty().filter { it.isExecutionHost && it.online }.map { it.id }
+    val usage = model.usage
+    LaunchedEffect(hosts) {
+        if (hosts.isEmpty()) return@LaunchedEffect
+        usage.refresh(hosts)
+        while (true) {
+            kotlinx.coroutines.delay(120_000)
+            usage.refresh(hosts, force = true)
+        }
+    }
+    // One chip per agent: its in-use login's fullest window.
+    val chips = usage.limits().filter { it.account.active }
+        .groupBy { it.harness }
+        .mapNotNull { (_, list) -> list.maxByOrNull { it.window.usedFraction } }
+        .sortedByDescending { it.window.usedFraction }
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 2.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (chips.isEmpty()) {
+            LimitChip(onUsage) {
+                ZIcon(ZIcons.Context, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (usage.loading) "Reading limits…" else "Usage & limits",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        for (limit in chips) {
+            val used = limit.window.usedFraction.coerceIn(0f, 1f)
+            val tone = limitTone(used)
+            LimitChip(onUsage) {
+                HarnessMark(limit.harness, 16.dp, tint = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.width(8.dp))
+                androidx.compose.material3.CircularProgressIndicator(
+                    progress = { used },
+                    color = tone,
+                    trackColor = tone.copy(alpha = 0.25f),
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("${(used * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    listOfNotNull(limit.window.label, limit.window.resetsAtMs?.let { "resets ${resetLabel(it)}" }).joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LimitChip(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    Surface(onClick = onClick, shape = CircleShape, color = cardColor()) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+    }
 }
 
 /** What a session row can do, shared by every group on the page. */

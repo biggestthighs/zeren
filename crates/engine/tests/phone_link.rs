@@ -230,6 +230,16 @@ async fn a_linked_phone_runs_a_chat_on_the_computer() {
     )
     .await;
 
+    // The phone's Usage page: the computer answers for its agents' logins
+    // and limits (none on this bare engine; the call itself must go through).
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        phone.device_agent_usage(&core.device_id),
+    )
+    .await
+    .expect("the computer answers in time")
+    .expect("a linked phone may read the computer's agent accounts");
+
     // A chat the phone starts runs on the computer.
     let chat_id = phone
         .create_session(zeren_client::NewSession {

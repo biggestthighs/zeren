@@ -35,7 +35,8 @@ class UsageStore(private val scope: CoroutineScope, private val client: () -> Co
         try {
             for (id in due) {
                 try {
-                    val list = c.deviceAgentAccounts(id)
+                    // Read now: the plain list serves only what the computer last cached.
+                    val list = c.deviceAgentUsage(id)
                     accounts = accounts + (id to list)
                     errors = errors - id
                     readAt[id] = System.currentTimeMillis()

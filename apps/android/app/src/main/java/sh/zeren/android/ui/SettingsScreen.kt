@@ -284,7 +284,17 @@ fun SettingsScreen(
                     shapes = segmentedShapes(0, 2),
                     colors = ListItemDefaults.segmentedColors(containerColor = cardColor()),
                     leadingContent = { IconTile(ZIcons.Info) },
-                    supportingContent = { Text("Zeren for Android · core ${coreVersion()}") },
+                    supportingContent = {
+                        // The build number grows with every APK: how to tell an update took.
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val build = androidx.compose.runtime.remember {
+                            runCatching {
+                                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                                "${info.versionName} (build ${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)})"
+                            }.getOrNull()
+                        }
+                        Text(listOfNotNull("Zeren for Android", build, "core ${coreVersion()}").joinToString(" · "))
+                    },
                 ) { Text("Version") }
                 SegmentedListItem(
                     onClick = { if (model.isDemo) model.signOut() else confirmSignOut = true },

@@ -191,6 +191,18 @@ impl CoreClient {
             .map(accounts)
     }
 
+    /// [`Self::device_agent_accounts`] with each plan's limits read now (the
+    /// Usage page): the plain list serves only what the device last cached.
+    pub async fn device_agent_usage(
+        &self,
+        device_id: String,
+    ) -> CoreResult<Vec<DeviceAccountInfo>> {
+        let client = self.client.clone();
+        on_runtime(async move { client.device_agent_usage(&device_id).await })
+            .await
+            .map(accounts)
+    }
+
     /// Run `harness` on `account_id` from now on.
     pub async fn device_activate_account(
         &self,
